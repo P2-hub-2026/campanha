@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Campanhas — Estudos & Visitas (Supabase)</title>
+  <style>
+    :root { --bg:#f1f5f9; --card:#fff; --pri:#1e3a8a; --pri-lt:#dbeafe; --txt:#0f172a; --mut:#64748b; --brd:#e2e8f0; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--txt); padding-bottom:40px; }
+    header { background:var(--pri); color:#fff; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; }
+    header h1 { margin:0; font-size:1rem; }
+    .wrap { max-width:780px; margin:0 auto; padding:14px; }
+    .card { background:var(--card); border:1px solid var(--brd); border-radius:12px; padding:14px; margin-bottom:12px; }
+    label { display:block; font-size:.82rem; font-weight:600; color:var(--mut); margin:10px 0 4px; }
+    input, select, textarea { width:100%; padding:10px; border:1px solid var(--brd); border-radius:8px; font-size:.95rem; }
+    button { border:0; border-radius:8px; padding:10px 14px; font-weight:600; cursor:pointer; }
+    .btn-pri { background:var(--pri); color:#fff; }
+    .btn-sec { background:var(--pri-lt); color:var(--pri); }
+    .btn-dan { background:#fee2e2; color:#991b1b; }
+    .btn-sm { padding:6px 10px; font-size:.82rem; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .row > .grow { flex:1; min-width:180px; }
+    .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
+    .kpi { background:var(--card); border:1px solid var(--brd); border-radius:10px; padding:10px; text-align:center; }
+    .kpi strong { display:block; font-size:1.3rem; color:var(--pri); }
+    .hidden { display:none !important; }
+    .badge { padding:3px 8px; border-radius:999px; font-size:.75rem; font-weight:700; background:var(--pri-lt); color:var(--pri); }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Gestão de Estudos — Supabase</h1>
+  <button id="btnSair" class="btn-sec btn-sm hidden">Sair</button>
+</header>
+
+<div class="wrap">
+  <!-- LOGIN -->
+  <div id="viewLogin" class="card" style="max-width:420px;margin:24px auto;">
+    <h2 style="margin-top:0;">Entrar</h2>
+    <label>Nome cadastrado (usuário)</label>
+    <input id="loginUsuario" placeholder="Ex.: coord.geral ou dirigente.01" />
+    <label>Senha</label>
+    <input id="loginSenha" type="password" placeholder="••••••••" />
+    <button id="btnEntrar" class="btn-pri" style="width:100%;margin-top:14px;">Acessar</button>
+    <p id="loginErro" style="color:#b91c1b;font-size:.88rem;"></p>
+  </div>
+
+  <!-- APP -->
+  <div id="viewApp" class="hidden">
+    <div class="card row" style="justify-content:space-between;">
+      <div>
+        <strong id="lblNome"></strong>
+        <div id="lblPerfil" style="font-size:.82rem;color:var(--mut);"></div>
+      </div>
+      <button id="btnNovo" class="btn-pri btn-sm">+ Novo Estudo</button>
+    </div>
+
+    <div class="grid3">
+      <div class="kpi"><strong id="kTotal">0</strong><span>Total</span></div>
+      <div class="kpi"><strong id="kRevisita">0</strong><span>Revisitas</span></div>
+      <div class="kpi"><strong id="kEstudo">0</strong><span>Estudos ativos</span></div>
+    </div>
+
+    <div class="card row">
+      <input id="busca" class="grow" placeholder="Buscar por nome ou endereço..." />
+      <select id="filtroStatus" style="max-width:190px;">
+        <option value="">Todos os status</option>
+        <option value="Aguardando contato">Aguardando contato</option>
+        <option value="Revisita">Revisita</option>
+        <option value="Estudo ativo">Estudo ativo</option>
+        <option value="Encerrado">Encerrado</option>
+      </select>
+    </div>
+
+    <!-- FORM CADASTRO / EDIÇÃO -->
+    <div id="formCard" class="card hidden">
+      <h3 id="formTitulo" style="margin-top:0;">Cadastro</h3>
+      <input type="hidden" id="editId" />
+      <label>Nome completo *</label>
+      <input id="nome" />
+      <div class="row">
+        <div class="grow"><label>Telefone</label><input id="telefone" /></div>
+        <div class="grow">
+          <label>Status</label>
+          <select id="status">
+            <option>Aguardando contato</option>
+            <option>Revisita</option>
+            <option>Estudo ativo</option>
+            <option>Encerrado</option>
+          </select>
+        </div>
+      </div>
+      <label>Endereço</label>
+      <input id="endereco" />
+      <div class="row">
+        <div class="grow"><label>Latitude</label><input id="lat" type="number" step="any" /></div>
+        <div class="grow"><label>Longitude</label><input id="lng" type="number" step="any" /></div>
+      </div>
+      <button id="btnGps" type="button" class="btn-sec btn-sm" style="margin-top:6px;">📍 Capturar GPS</button>
+      <label>Etapa / Desenvolvimento</label>
+      <input id="etapa" />
+      <label>Resumo da conversa inicial</label>
+      <textarea id="resumo"></textarea>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--txt);">
+        <input id="lgpd" type="checkbox" style="width:auto;" /> Consentimento LGPD registrado
+      </label>
+      <div class="row" style="margin-top:12px;">
+        <button id="btnCancelar" type="button" class="btn-sec">Cancelar</button>
+        <button id="btnSalvar" type="button" class="btn-pri">Salvar</button>
+      </div>
+    </div>
+
+    <!-- HISTÓRICO -->
+    <div id="histCard" class="card hidden">
+      <div class="row" style="justify-content:space-between;">
+        <strong id="histTitulo">Histórico</strong>
+        <button id="btnFecharHist" class="btn-sec btn-sm">Fechar</button>
+      </div>
+      <div id="histLista" style="margin:10px 0;"></div>
+      <label>Novo relato de visita</label>
+      <textarea id="relato"></textarea>
+      <div class="row">
+        <div class="grow"><label>Próximo passo</label><input id="proxPasso" /></div>
+        <div><label>Próx. contato</label><input id="proxData" type="date" /></div>
+      </div>
+      <button id="btnAddVisita" class="btn-pri" style="margin-top:10px;">Registrar visita</button>
+    </div>
+
+    <div id="lista"></div>
+  </div>
+</div>
+
+<script type="module">
+  import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+  const SUPABASE_URL = "https://SEU_PROJETO.supabase.co";
+  const SUPABASE_ANON_KEY = "SUA_ANON_KEY";
+  const DOMINIO_LOGIN = "campanha.local";
+
+  const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let perfilAtual = null;
+  let responsaveis = [];
+  let pessoas = [];
+  let pessoaHistId = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  function paraEmailSintetico(usuario) {
+    const u = usuario.trim().toLowerCase();
+    if (u.includes("@")) return u;
+    return `${u.replace(/[^a-z0-9._-]/g, "")}@${DOMINIO_LOGIN}`;
+  }
+
+  $("btnEntrar").onclick = async () => {
+    $("loginErro").textContent = "";
+    const email = paraEmailSintetico($("loginUsuario").value);
+    const password = $("loginSenha").value;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) $("loginErro").textContent = "Usuário ou senha inválidos.";
+  };
+
+  $("btnSair").onclick = async () => {
+    await sb.auth.signOut();
+  };
+
+  sb.auth.onAuthStateChange(async (_evt, session) => {
+    if (!session?.user) {
+      perfilAtual = null;
+      $("viewLogin").classList.remove("hidden");
+      $("viewApp").classList.add("hidden");
+      $("btnSair").classList.add("hidden");
+      return;
+    }
+
+    const { data, error } = await sb
+      .from("responsaveis")
+      .select("id, usuario_login, nome_responsavel, perfil, ativo")
+      .eq("id", session.user.id)
+      .single();
+
+    if (error || !data || !data.ativo) {
+      $("loginErro").textContent = "Conta sem perfil ativo no sistema.";
+      await sb.auth.signOut();
+      return;
+    }
+
+    perfilAtual = data;
+    $("lblNome").textContent = `${data.nome_responsavel} (${data.usuario_login})`;
+    $("lblPerfil").textContent = `Privilégio: ${data.perfil}`;
+    $("viewLogin").classList.add("hidden");
+    $("viewApp").classList.remove("hidden");
+    $("btnSair").classList.remove("hidden");
+
+    await carregarDados();
+  });
+
+  async function carregarDados() {
+    if (perfilAtual.perfil === "coordenador") {
+      const { data: rData } = await sb
+        .from("responsaveis")
+        .select("id, nome_responsavel, usuario_login, perfil")
+        .eq("ativo", true)
+        .order("nome_responsavel");
+      responsaveis = rData || [];
+    } else {
+      responsaveis = [perfilAtual];
+    }
+
+    const { data: pData, error } = await sb
+      .from("pessoas")
+      .select("*")
+      .order("nome_completo");
+
+    if (error) {
+      alert("Erro ao carregar estudos: " + error.message);
+      return;
+    }
+    pessoas = pData || [];
+    renderKPIs();
+    renderLista();
+  }
+
+  function renderKPIs() {
+    $("kTotal").textContent = pessoas.length;
+    $("kRevisita").textContent = pessoas.filter(p => p.status_atual === "Revisita").length;
+    $("kEstudo").textContent = pessoas.filter(p => p.status_atual === "Estudo ativo").length;
+  }
+
+  function nomeResp(id) {
+    return responsaveis.find(r => r.id === id)?.nome_responsavel || "Responsável";
+  }
+
+  function renderLista() {
+    const q = $("busca").value.toLowerCase();
+    const st = $("filtroStatus").value;
+    const isCoord = perfilAtual.perfil === "coordenador";
+
+    const itens = pessoas.filter(p => {
+      const okBusca = (p.nome_completo || "").toLowerCase().includes(q) || (p.endereco || "").toLowerCase().includes(q);
+      const okStatus = !st || p.status_atual === st;
+      return okBusca && okStatus;
+    });
+
+    const el = $("lista");
+    el.innerHTML = itens.length ? "" : `<div class="card">Nenhum registro encontrado.</div>`;
+
+    itens.forEach(p => {
+      const mapUrl = (p.latitude != null && p.longitude != null)
+        ? `https://www.google.com/maps?q=${p.latitude},${p.longitude}` : "";
+
+      const opcoesResp = responsaveis
+        .map(r => `<option value="${r.id}" ${r.id === p.responsavel_id ? "selected" : ""}>${r.nome_responsavel}</option>`)
+        .join("");
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <strong>${p.nome_completo}</strong>
+            <div style="font-size:.84rem;color:var(--mut);">${p.telefone || "-"} • ${p.endereco || "-"}</div>
+            <div style="font-size:.8rem;color:var(--mut);">Responsável: ${nomeResp(p.responsavel_id)}</div>
+          </div>
+          <span class="badge">${p.status_atual}</span>
+        </div>
+        ${p.desenvolvimento_etapa ? `<div style="margin-top:6px;font-size:.88rem;"><strong>Etapa:</strong> ${p.desenvolvimento_etapa}</div>` : ""}
+        <div class="row" style="margin-top:10px;">
+          <button class="btn-sec btn-sm" data-edit="${p.id}">Editar</button>
+          <button class="btn-sec btn-sm" data-hist="${p.id}">Histórico</button>
+          ${mapUrl ? `<a href="${mapUrl}" target="_blank"><button class="btn-sec btn-sm">Mapa</button></a>` : ""}
+          ${isCoord ? `
+            <select data-transf-sel="${p.id}" style="width:auto;padding:5px 8px;font-size:.82rem;">${opcoesResp}</select>
+            <button class="btn-pri btn-sm" data-transf="${p.id}">Transferir</button>
+            <button class="btn-dan btn-sm" data-anon="${p.id}">Anonimizar</button>
+          ` : ""}
+        </div>
+      `;
+      el.appendChild(card);
+    });
+
+    el.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => abrirEdicao(Number(b.dataset.edit)));
+    el.querySelectorAll("[data-hist]").forEach(b => b.onclick = () => abrirHistorico(Number(b.dataset.hist)));
+
+    el.querySelectorAll("[data-transf]").forEach(b => {
+      b.onclick = async () => {
+        const idPessoa = Number(b.dataset.transf);
+        const novoId = el.querySelector(`[data-transf-sel="${idPessoa}"]`).value;
+        const motivo = prompt("Motivo da transferência (opcional):") || null;
+        const { error } = await sb.rpc("transferir_estudo", {
+          p_pessoa_id: idPessoa,
+          p_novo_responsavel_id: novoId,
+          p_motivo: motivo
+        });
+        if (error) return alert("Erro ao transferir: " + error.message);
+        alert("Responsabilidade transferida.");
+        await carregarDados();
+      };
+    });
+
+    el.querySelectorAll("[data-anon]").forEach(b => {
+      b.onclick = async () => {
+        const idPessoa = Number(b.dataset.anon);
+        if (!confirm("Anonimizar permanentemente este registro conforme LGPD?")) return;
+        const { error } = await sb.rpc("anonimizar_pessoa_lgpd", { p_pessoa_id: idPessoa });
+        if (error) return alert("Erro ao anonimizar: " + error.message);
+        await carregarDados();
+      };
+    });
+  }
+
+  $("busca").oninput = renderLista;
+  $("filtroStatus").onchange = renderLista;
+
+  $("btnNovo").onclick = () => {
+    $("editId").value = "";
+    $("formTitulo").textContent = "Novo Estudo";
+    ["nome","telefone","endereco","lat","lng","etapa","resumo"].forEach(id => $(id).value = "");
+    $("status").value = "Aguardando contato";
+    $("lgpd").checked = false;
+    $("formCard").classList.remove("hidden");
+  };
+
+  $("btnCancelar").onclick = () => $("formCard").classList.add("hidden");
+
+  $("btnGps").onclick = () => {
+    navigator.geolocation?.getCurrentPosition(
+      pos => {
+        $("lat").value = pos.coords.latitude.toFixed(6);
+        $("lng").value = pos.coords.longitude.toFixed(6);
+      },
+      () => alert("Não foi possível capturar o GPS.")
+    );
+  };
+
+  function abrirEdicao(id) {
+    const p = pessoas.find(x => x.id === id);
+    if (!p) return;
+    $("editId").value = p.id;
+    $("formTitulo").textContent = "Editar Estudo";
+    $("nome").value = p.nome_completo || "";
+    $("telefone").value = p.telefone || "";
+    $("endereco").value = p.endereco || "";
+    $("lat").value = p.latitude ?? "";
+    $("lng").value = p.longitude ?? "";
+    $("status").value = p.status_atual || "Aguardando contato";
+    $("etapa").value = p.desenvolvimento_etapa || "";
+    $("resumo").value = p.resumo_conversa_inicial || "";
+    $("lgpd").checked = !!p.consentimento_lgpd;
+    $("formCard").classList.remove("hidden");
+  }
+
+  $("btnSalvar").onclick = async () => {
+    const nome = $("nome").value.trim();
+    if (!nome) return alert("Informe o nome.");
+    if (!$("lgpd").checked) return alert("Registre o consentimento LGPD antes de salvar.");
+
+    const payload = {
+      nome_completo: nome,
+      telefone: $("telefone").value.trim() || null,
+      endereco: $("endereco").value.trim() || null,
+      latitude: $("lat").value === "" ? null : Number($("lat").value),
+      longitude: $("lng").value === "" ? null : Number($("lng").value),
+      status_atual: $("status").value,
+      desenvolvimento_etapa: $("etapa").value.trim() || null,
+      resumo_conversa_inicial: $("resumo").value.trim() || null,
+      consentimento_lgpd: true,
+      data_consentimento: new Date().toISOString().slice(0, 10),
+      atualizado_em: new Date().toISOString()
+    };
+
+    const editId = $("editId").value;
+    let res;
+    if (editId) {
+      res = await sb.from("pessoas").update(payload).eq("id", Number(editId));
+    } else {
+      payload.responsavel_id = perfilAtual.id;
+      res = await sb.from("pessoas").insert(payload);
+    }
+
+    if (res.error) return alert("Erro ao salvar: " + res.error.message);
+    $("formCard").classList.add("hidden");
+    await carregarDados();
+  };
+
+  async function abrirHistorico(id) {
+    pessoaHistId = id;
+    const p = pessoas.find(x => x.id === id);
+    $("histTitulo").textContent = `Histórico — ${p?.nome_completo || ""}`;
+    $("histCard").classList.remove("hidden");
+
+    const { data } = await sb
+      .from("acompanhamentos")
+      .select("*")
+      .eq("pessoa_id", id)
+      .order("data_visita", { ascending: false });
+
+    $("histLista").innerHTML = (data || []).map(v => `
+      <div style="border-left:3px solid var(--pri);padding-left:8px;margin:8px 0;">
+        <div style="font-size:.78rem;color:var(--mut);">${new Date(v.data_visita).toLocaleString("pt-BR")}</div>
+        <div>${v.relato_conversa}</div>
+        ${v.proximo_passo ? `<div style="font-size:.82rem;color:var(--pri);">Próx.: ${v.proximo_passo} (${v.data_proximo_contato || "-"})</div>` : ""}
+      </div>
+    `).join("") || `<div style="color:var(--mut);">Sem visitas registradas.</div>`;
+  }
+
+  $("btnFecharHist").onclick = () => $("histCard").classList.add("hidden");
+
+  $("btnAddVisita").onclick = async () => {
+    const relato = $("relato").value.trim();
+    if (!relato || !pessoaHistId) return alert("Informe o relato.");
+    const { error } = await sb.from("acompanhamentos").insert({
+      pessoa_id: pessoaHistId,
+      responsavel_id: perfilAtual.id,
+      relato_conversa: relato,
+      proximo_passo: $("proxPasso").value.trim() || null,
+      data_proximo_contato: $("proxData").value || null
+    });
+    if (error) return alert("Erro ao registrar visita: " + error.message);
+    $("relato").value = "";
+    $("proxPasso").value = "";
+    $("proxData").value = "";
+    await abrirHistorico(pessoaHistId);
+  };
+</script>
+</body>
+</html>
