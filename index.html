@@ -134,8 +134,8 @@
 <script type="module">
   import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-  const SUPABASE_URL = "sb_publishable_BScfShfbVJMAnaJqn3EkoQ_c-hZVrN3";
-  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF1eWpta2dleW91cGV3ZXBnaGphIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTAyNDAsImV4cCI6MjExMzM2NjI0MH0.PDVLYEzQPFHfAIn_JqBuxYmplPj8x7Qp9FmdRAN7hj4";
+  const SUPABASE_URL = "https://auyjmkgeyoupewepghja.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_BScfShfbVJMAnaJqn3EkoQ_c-hZVrN3";
   const DOMINIO_LOGIN = "campanha.local";
 
   const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -153,13 +153,23 @@
     return `${u.replace(/[^a-z0-9._-]/g, "")}@${DOMINIO_LOGIN}`;
   }
 
-  $("btnEntrar").onclick = async () => {
+  async function fazerLogin() {
     $("loginErro").textContent = "";
-    const email = paraEmailSintetico($("loginUsuario").value);
+    const usuario = $("loginUsuario").value.trim();
     const password = $("loginSenha").value;
+    if (!usuario || !password) {
+      $("loginErro").textContent = "Informe o usuário e a senha.";
+      return;
+    }
+    const email = paraEmailSintetico(usuario);
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) $("loginErro").textContent = "Usuário ou senha inválidos.";
-  };
+  }
+
+  $("btnEntrar").onclick = fazerLogin;
+  $("loginSenha").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") fazerLogin();
+  });
 
   $("btnSair").onclick = async () => {
     await sb.auth.signOut();
