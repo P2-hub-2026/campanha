@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Campanhas — Estudos & Visitas (Supabase)</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Gestão de Estudos — Supabase</title>
   <style>
-    :root { --bg:#f1f5f9; --card:#fff; --pri:#1e3a8a; --pri-lt:#dbeafe; --txt:#0f172a; --mut:#64748b; --brd:#e2e8f0; }
+    :root { --bg:#f1f5f9; --card:#fff; --pri:#1e3a8a; --pri-lt:#dbeafe; --txt:#0f172a; --mut:#64748b; --brd:#e2e8f0; --danger:#991b1b; }
     * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
     body { margin:0; background:var(--bg); color:var(--txt); padding-bottom:40px; }
     header { background:var(--pri); color:#fff; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; }
@@ -15,9 +16,10 @@
     label { display:block; font-size:.82rem; font-weight:600; color:var(--mut); margin:10px 0 4px; }
     input, select, textarea { width:100%; padding:10px; border:1px solid var(--brd); border-radius:8px; font-size:.95rem; }
     button { border:0; border-radius:8px; padding:10px 14px; font-weight:600; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:not-allowed; }
     .btn-pri { background:var(--pri); color:#fff; }
     .btn-sec { background:var(--pri-lt); color:var(--pri); }
-    .btn-dan { background:#fee2e2; color:#991b1b; }
+    .btn-dan { background:#fee2e2; color:var(--danger); }
     .btn-sm { padding:6px 10px; font-size:.82rem; }
     .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
     .row > .grow { flex:1; min-width:180px; }
@@ -26,109 +28,97 @@
     .kpi strong { display:block; font-size:1.3rem; color:var(--pri); }
     .hidden { display:none !important; }
     .badge { padding:3px 8px; border-radius:999px; font-size:.75rem; font-weight:700; background:var(--pri-lt); color:var(--pri); }
+    .msg { font-size:.88rem; margin:8px 0 0; white-space:pre-wrap; }
+    .err { color:#b91c1c; } .ok { color:#166534; }
+    @media (max-width:520px) { .grid3 { grid-template-columns:1fr 1fr 1fr; } .kpi { padding:8px 4px; } .kpi strong { font-size:1.1rem; } }
   </style>
 </head>
 <body>
 <header>
   <h1>Gestão de Estudos — Supabase</h1>
-  <button id="btnSair" class="btn-sec btn-sm hidden">Sair</button>
+  <button id="btnSair" class="btn-sec btn-sm hidden" type="button">Sair</button>
 </header>
 
 <div class="wrap">
-  <!-- LOGIN -->
-  <div id="viewLogin" class="card" style="max-width:420px;margin:24px auto;">
+  <section id="viewLogin" class="card" style="max-width:420px;margin:24px auto;">
     <h2 style="margin-top:0;">Entrar</h2>
-    <label>Nome cadastrado (usuário)</label>
-    <input id="loginUsuario" placeholder="Ex.: coord.geral ou dirigente.01" />
-    <label>Senha</label>
-    <input id="loginSenha" type="password" placeholder="••••••••" />
-    <button id="btnEntrar" class="btn-pri" style="width:100%;margin-top:14px;">Acessar</button>
-    <p id="loginErro" style="color:#b91c1b;font-size:.88rem;"></p>
-  </div>
+    <label for="loginUsuario">Usuário cadastrado</label>
+    <input id="loginUsuario" autocomplete="username" placeholder="Ex.: coord.geral ou dirigente.01">
+    <label for="loginSenha">Senha</label>
+    <input id="loginSenha" type="password" autocomplete="current-password" placeholder="Sua senha">
+    <button id="btnEntrar" class="btn-pri" style="width:100%;margin-top:14px;" type="button">Acessar</button>
+    <p id="loginErro" class="msg err" role="alert"></p>
+  </section>
 
-  <!-- APP -->
-  <div id="viewApp" class="hidden">
-    <div class="card row" style="justify-content:space-between;">
-      <div>
-        <strong id="lblNome"></strong>
-        <div id="lblPerfil" style="font-size:.82rem;color:var(--mut);"></div>
-      </div>
-      <button id="btnNovo" class="btn-pri btn-sm">+ Novo Estudo</button>
-    </div>
+  <main id="viewApp" class="hidden">
+    <section class="card row" style="justify-content:space-between;">
+      <div><strong id="lblNome"></strong><div id="lblPerfil" style="font-size:.82rem;color:var(--mut);"></div></div>
+      <button id="btnNovo" class="btn-pri btn-sm" type="button">+ Novo Estudo</button>
+    </section>
 
-    <div class="grid3">
+    <section class="grid3">
       <div class="kpi"><strong id="kTotal">0</strong><span>Total</span></div>
       <div class="kpi"><strong id="kRevisita">0</strong><span>Revisitas</span></div>
       <div class="kpi"><strong id="kEstudo">0</strong><span>Estudos ativos</span></div>
-    </div>
+    </section>
 
-    <div class="card row">
-      <input id="busca" class="grow" placeholder="Buscar por nome ou endereço..." />
-      <select id="filtroStatus" style="max-width:190px;">
+    <section class="card row">
+      <input id="busca" class="grow" placeholder="Buscar por nome ou endereço..." aria-label="Buscar">
+      <select id="filtroStatus" style="max-width:190px;" aria-label="Filtrar por status">
         <option value="">Todos os status</option>
         <option value="Aguardando contato">Aguardando contato</option>
         <option value="Revisita">Revisita</option>
         <option value="Estudo ativo">Estudo ativo</option>
         <option value="Encerrado">Encerrado</option>
       </select>
-    </div>
+    </section>
 
-    <!-- FORM CADASTRO / EDIÇÃO -->
-    <div id="formCard" class="card hidden">
+    <section id="formCard" class="card hidden">
       <h3 id="formTitulo" style="margin-top:0;">Cadastro</h3>
-      <input type="hidden" id="editId" />
-      <label>Nome completo *</label>
-      <input id="nome" />
+      <input type="hidden" id="editId">
+      <label for="nome">Nome completo *</label><input id="nome" maxlength="180">
       <div class="row">
-        <div class="grow"><label>Telefone</label><input id="telefone" /></div>
-        <div class="grow">
-          <label>Status</label>
+        <div class="grow"><label for="telefone">Telefone</label><input id="telefone" maxlength="40"></div>
+        <div class="grow"><label for="status">Status</label>
           <select id="status">
-            <option>Aguardando contato</option>
-            <option>Revisita</option>
-            <option>Estudo ativo</option>
-            <option>Encerrado</option>
+            <option>Aguardando contato</option><option>Revisita</option><option>Estudo ativo</option><option>Encerrado</option>
           </select>
         </div>
       </div>
-      <label>Endereço</label>
-      <input id="endereco" />
+      <label for="endereco">Endereço</label><input id="endereco" maxlength="300">
       <div class="row">
-        <div class="grow"><label>Latitude</label><input id="lat" type="number" step="any" /></div>
-        <div class="grow"><label>Longitude</label><input id="lng" type="number" step="any" /></div>
+        <div class="grow"><label for="lat">Latitude</label><input id="lat" type="number" step="any" min="-90" max="90"></div>
+        <div class="grow"><label for="lng">Longitude</label><input id="lng" type="number" step="any" min="-180" max="180"></div>
       </div>
       <button id="btnGps" type="button" class="btn-sec btn-sm" style="margin-top:6px;">📍 Capturar GPS</button>
-      <label>Etapa / Desenvolvimento</label>
-      <input id="etapa" />
-      <label>Resumo da conversa inicial</label>
-      <textarea id="resumo"></textarea>
+      <label for="etapa">Etapa / Desenvolvimento</label><input id="etapa" maxlength="300">
+      <label for="resumo">Resumo da conversa inicial</label><textarea id="resumo" rows="3" maxlength="5000"></textarea>
       <label style="display:flex;gap:8px;align-items:center;color:var(--txt);">
-        <input id="lgpd" type="checkbox" style="width:auto;" /> Consentimento LGPD registrado
+        <input id="lgpd" type="checkbox" style="width:auto;"> Consentimento LGPD registrado
       </label>
+      <p class="msg" style="color:var(--mut)">Marque somente se o consentimento tiver sido efetivamente obtido e registrado.</p>
       <div class="row" style="margin-top:12px;">
         <button id="btnCancelar" type="button" class="btn-sec">Cancelar</button>
         <button id="btnSalvar" type="button" class="btn-pri">Salvar</button>
       </div>
-    </div>
+      <p id="formMsg" class="msg" role="status"></p>
+    </section>
 
-    <!-- HISTÓRICO -->
-    <div id="histCard" class="card hidden">
+    <section id="histCard" class="card hidden">
       <div class="row" style="justify-content:space-between;">
-        <strong id="histTitulo">Histórico</strong>
-        <button id="btnFecharHist" class="btn-sec btn-sm">Fechar</button>
+        <strong id="histTitulo">Histórico</strong><button id="btnFecharHist" class="btn-sec btn-sm" type="button">Fechar</button>
       </div>
       <div id="histLista" style="margin:10px 0;"></div>
-      <label>Novo relato de visita</label>
-      <textarea id="relato"></textarea>
+      <label for="relato">Novo relato de visita</label><textarea id="relato" rows="3" maxlength="5000"></textarea>
       <div class="row">
-        <div class="grow"><label>Próximo passo</label><input id="proxPasso" /></div>
-        <div><label>Próx. contato</label><input id="proxData" type="date" /></div>
+        <div class="grow"><label for="proxPasso">Próximo passo</label><input id="proxPasso" maxlength="500"></div>
+        <div><label for="proxData">Próx. contato</label><input id="proxData" type="date"></div>
       </div>
-      <button id="btnAddVisita" class="btn-pri" style="margin-top:10px;">Registrar visita</button>
-    </div>
-
-    <div id="lista"></div>
-  </div>
+      <button id="btnAddVisita" class="btn-pri" style="margin-top:10px;" type="button">Registrar visita</button>
+      <p id="histMsg" class="msg" role="status"></p>
+    </section>
+    <div id="lista" aria-live="polite"></div>
+  </main>
 </div>
 
 <script type="module">
@@ -137,302 +127,390 @@
   const SUPABASE_URL = "https://auyjmkgeyoupewepghja.supabase.co";
   const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF1eWpta2dleW91cGV3ZXBnaGphIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTAyNDAsImV4cCI6MjExMzM2NjI0MH0.PDVLYEzQPFHfAIn_JqBuxYmplPj8x7Qp9FmdRAN7hj4";
   const DOMINIO_LOGIN = "campanha.local";
-
-  const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
 
   let perfilAtual = null;
   let responsaveis = [];
   let pessoas = [];
   let pessoaHistId = null;
+  let processandoSessao = false;
+  let ultimaSessaoId = null;
+  const $ = id => document.getElementById(id);
+  const STATUS = ["Aguardando contato", "Revisita", "Estudo ativo", "Encerrado"];
 
-  const $ = (id) => document.getElementById(id);
-
+  function esc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, c => ({
+      "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+    }[c]));
+  }
+  function msg(el, text, tipo="") {
+    el.textContent = text || "";
+    el.className = "msg" + (tipo ? " " + tipo : "");
+  }
   function paraEmailSintetico(usuario) {
     const u = usuario.trim().toLowerCase();
     if (u.includes("@")) return u;
     return `${u.replace(/[^a-z0-9._-]/g, "")}@${DOMINIO_LOGIN}`;
   }
-
+  function uuidValido(v) {
+    return typeof v === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+  }
+  function bloquearLogin(bloqueado) {
+    $("btnEntrar").disabled = bloqueado;
+    $("btnEntrar").textContent = bloqueado ? "Acessando..." : "Acessar";
+  }
   async function fazerLogin() {
-    $("loginErro").textContent = "";
+    msg($("loginErro"), "");
     const usuario = $("loginUsuario").value.trim();
     const password = $("loginSenha").value;
-    if (!usuario || !password) {
-      $("loginErro").textContent = "Informe o usuário e a senha.";
-      return;
-    }
-    const email = paraEmailSintetico(usuario);
-    const { error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) $("loginErro").textContent = "Usuário ou senha inválidos.";
+    if (!usuario || !password) return msg($("loginErro"), "Informe usuário e senha.", "err");
+    bloquearLogin(true);
+    try {
+      const { error } = await sb.auth.signInWithPassword({ email: paraEmailSintetico(usuario), password });
+      if (error) msg($("loginErro"), "Não foi possível entrar. Confira usuário e senha.", "err");
+    } catch (e) {
+      msg($("loginErro"), "Falha de conexão ao autenticar: " + e.message, "err");
+    } finally { bloquearLogin(false); }
+  }
+  $("btnEntrar").addEventListener("click", fazerLogin);
+  $("loginSenha").addEventListener("keydown", e => { if (e.key === "Enter") fazerLogin(); });
+
+  async function sair() {
+    const { error } = await sb.auth.signOut();
+    if (error) alert("Erro ao sair: " + error.message);
+  }
+  $("btnSair").addEventListener("click", sair);
+
+  function mostrarDeslogado() {
+    perfilAtual = null; responsaveis = []; pessoas = []; pessoaHistId = null;
+    $("viewLogin").classList.remove("hidden");
+    $("viewApp").classList.add("hidden");
+    $("btnSair").classList.add("hidden");
+    $("formCard").classList.add("hidden");
+    $("histCard").classList.add("hidden");
+    $("lista").replaceChildren();
+    $("loginSenha").value = "";
   }
 
-  $("btnEntrar").onclick = fazerLogin;
-  $("loginSenha").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") fazerLogin();
-  });
+  // Não executar consultas Supabase diretamente dentro do callback de auth:
+  // agendar o processamento evita deadlocks/reentrância no cliente Supabase.
+  async function processarSessao(session) {
+    const user = session?.user;
+    if (!user) { ultimaSessaoId = null; mostrarDeslogado(); return; }
+    if (processandoSessao || ultimaSessaoId === user.id) return;
+    processandoSessao = true;
+    ultimaSessaoId = user.id;
+    try {
+      const { data, error } = await sb.from("responsaveis")
+        .select("id, usuario_login, nome_responsavel, perfil, ativo")
+        .eq("id", user.id).maybeSingle();
 
-  $("btnSair").onclick = async () => {
-    await sb.auth.signOut();
-  };
-
-  sb.auth.onAuthStateChange(async (_evt, session) => {
-    if (!session?.user) {
-      perfilAtual = null;
-      $("viewLogin").classList.remove("hidden");
-      $("viewApp").classList.add("hidden");
-      $("btnSair").classList.add("hidden");
-      return;
-    }
-
-    const { data, error } = await sb
-      .from("responsaveis")
-      .select("id, usuario_login, nome_responsavel, perfil, ativo")
-      .eq("id", session.user.id)
-      .single();
-
-    if (error || !data || !data.ativo) {
-      $("loginErro").textContent = "Conta sem perfil ativo no sistema.";
+      if (error) throw error;
+      if (!data || data.ativo !== true) {
+        ultimaSessaoId = null;
+        await sb.auth.signOut();
+        msg($("loginErro"), "Conta sem perfil ativo. Solicite ao coordenador a liberação do cadastro.", "err");
+        return;
+      }
+      if (!["coordenador", "responsavel"].includes(data.perfil)) {
+        ultimaSessaoId = null;
+        await sb.auth.signOut();
+        msg($("loginErro"), "Perfil de usuário inválido. Verifique o cadastro no banco.", "err");
+        return;
+      }
+      perfilAtual = data;
+      $("lblNome").textContent = `${data.nome_responsavel} (${data.usuario_login})`;
+      $("lblPerfil").textContent = `Privilégio: ${data.perfil}`;
+      $("viewLogin").classList.add("hidden");
+      $("viewApp").classList.remove("hidden");
+      $("btnSair").classList.remove("hidden");
+      await carregarDados();
+    } catch (e) {
+      ultimaSessaoId = null;
+      msg($("loginErro"), "Erro ao carregar perfil: " + e.message, "err");
       await sb.auth.signOut();
-      return;
-    }
+    } finally { processandoSessao = false; }
+  }
 
-    perfilAtual = data;
-    $("lblNome").textContent = `${data.nome_responsavel} (${data.usuario_login})`;
-    $("lblPerfil").textContent = `Privilégio: ${data.perfil}`;
-    $("viewLogin").classList.add("hidden");
-    $("viewApp").classList.remove("hidden");
-    $("btnSair").classList.remove("hidden");
-
-    await carregarDados();
+  sb.auth.onAuthStateChange((_event, session) => {
+    setTimeout(() => { void processarSessao(session); }, 0);
   });
+
+  // Recupera uma sessão já existente ao abrir ou atualizar a página.
+  const { data: sessaoInicial, error: erroSessao } = await sb.auth.getSession();
+  if (erroSessao) msg($("loginErro"), "Erro ao verificar sessão: " + erroSessao.message, "err");
+  else await processarSessao(sessaoInicial.session);
 
   async function carregarDados() {
+    if (!perfilAtual) return;
     if (perfilAtual.perfil === "coordenador") {
-      const { data: rData } = await sb
-        .from("responsaveis")
+      const { data, error } = await sb.from("responsaveis")
         .select("id, nome_responsavel, usuario_login, perfil")
-        .eq("ativo", true)
-        .order("nome_responsavel");
-      responsaveis = rData || [];
+        .eq("ativo", true).order("nome_responsavel");
+      if (error) throw new Error("Falha ao carregar responsáveis: " + error.message);
+      responsaveis = data || [];
     } else {
       responsaveis = [perfilAtual];
     }
 
-    const { data: pData, error } = await sb
-      .from("pessoas")
-      .select("*")
-      .order("nome_completo");
-
-    if (error) {
-      alert("Erro ao carregar estudos: " + error.message);
-      return;
-    }
-    pessoas = pData || [];
+    const { data, error } = await sb.from("pessoas").select("*").order("nome_completo");
+    if (error) throw new Error("Falha ao carregar estudos: " + error.message);
+    pessoas = data || [];
     renderKPIs();
     renderLista();
   }
 
+  function nomeResp(id) {
+    return responsaveis.find(r => r.id === id)?.nome_responsavel || "Responsável";
+  }
   function renderKPIs() {
     $("kTotal").textContent = pessoas.length;
     $("kRevisita").textContent = pessoas.filter(p => p.status_atual === "Revisita").length;
     $("kEstudo").textContent = pessoas.filter(p => p.status_atual === "Estudo ativo").length;
   }
 
-  function nomeResp(id) {
-    return responsaveis.find(r => r.id === id)?.nome_responsavel || "Responsável";
-  }
-
   function renderLista() {
-    const q = $("busca").value.toLowerCase();
+    if (!perfilAtual) return;
+    const q = $("busca").value.trim().toLocaleLowerCase("pt-BR");
     const st = $("filtroStatus").value;
     const isCoord = perfilAtual.perfil === "coordenador";
-
     const itens = pessoas.filter(p => {
-      const okBusca = (p.nome_completo || "").toLowerCase().includes(q) || (p.endereco || "").toLowerCase().includes(q);
-      const okStatus = !st || p.status_atual === st;
-      return okBusca && okStatus;
+      const nome = (p.nome_completo || "").toLocaleLowerCase("pt-BR");
+      const end = (p.endereco || "").toLocaleLowerCase("pt-BR");
+      return (nome.includes(q) || end.includes(q)) && (!st || p.status_atual === st);
     });
 
     const el = $("lista");
-    el.innerHTML = itens.length ? "" : `<div class="card">Nenhum registro encontrado.</div>`;
+    el.replaceChildren();
+    if (!itens.length) {
+      const vazio = document.createElement("div");
+      vazio.className = "card"; vazio.textContent = "Nenhum registro encontrado.";
+      el.appendChild(vazio); return;
+    }
 
-    itens.forEach(p => {
-      const mapUrl = (p.latitude != null && p.longitude != null)
-        ? `https://www.google.com/maps?q=${p.latitude},${p.longitude}` : "";
-
-      const opcoesResp = responsaveis
-        .map(r => `<option value="${r.id}" ${r.id === p.responsavel_id ? "selected" : ""}>${r.nome_responsavel}</option>`)
-        .join("");
-
-      const card = document.createElement("div");
+    for (const p of itens) {
+      const mapOk = Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)) &&
+        p.latitude !== null && p.longitude !== null;
+      const mapUrl = mapOk ? `https://www.google.com/maps?q=${encodeURIComponent(p.latitude)},${encodeURIComponent(p.longitude)}` : "";
+      const card = document.createElement("article");
       card.className = "card";
+      const opts = isCoord ? responsaveis.map(r =>
+        `<option value="${esc(r.id)}" ${r.id === p.responsavel_id ? "selected" : ""}>${esc(r.nome_responsavel)}</option>`
+      ).join("") : "";
+
+      // Todo conteúdo vindo do banco é escapado antes de compor HTML.
       card.innerHTML = `
         <div class="row" style="justify-content:space-between;">
           <div>
-            <strong>${p.nome_completo}</strong>
-            <div style="font-size:.84rem;color:var(--mut);">${p.telefone || "-"} • ${p.endereco || "-"}</div>
-            <div style="font-size:.8rem;color:var(--mut);">Responsável: ${nomeResp(p.responsavel_id)}</div>
+            <strong>${esc(p.nome_completo)}</strong>
+            <div style="font-size:.84rem;color:var(--mut);">${esc(p.telefone || "-")} • ${esc(p.endereco || "-")}</div>
+            <div style="font-size:.8rem;color:var(--mut);">Responsável: ${esc(nomeResp(p.responsavel_id))}</div>
           </div>
-          <span class="badge">${p.status_atual}</span>
+          <span class="badge">${esc(p.status_atual)}</span>
         </div>
-        ${p.desenvolvimento_etapa ? `<div style="margin-top:6px;font-size:.88rem;"><strong>Etapa:</strong> ${p.desenvolvimento_etapa}</div>` : ""}
+        ${p.desenvolvimento_etapa ? `<div style="margin-top:6px;font-size:.88rem;"><strong>Etapa:</strong> ${esc(p.desenvolvimento_etapa)}</div>` : ""}
         <div class="row" style="margin-top:10px;">
-          <button class="btn-sec btn-sm" data-edit="${p.id}">Editar</button>
-          <button class="btn-sec btn-sm" data-hist="${p.id}">Histórico</button>
-          ${mapUrl ? `<a href="${mapUrl}" target="_blank"><button class="btn-sec btn-sm">Mapa</button></a>` : ""}
-          ${isCoord ? `
-            <select data-transf-sel="${p.id}" style="width:auto;padding:5px 8px;font-size:.82rem;">${opcoesResp}</select>
-            <button class="btn-pri btn-sm" data-transf="${p.id}">Transferir</button>
-            <button class="btn-dan btn-sm" data-anon="${p.id}">Anonimizar</button>
-          ` : ""}
-        </div>
-      `;
+          <button type="button" class="btn-sec btn-sm" data-edit="${esc(p.id)}">Editar</button>
+          <button type="button" class="btn-sec btn-sm" data-hist="${esc(p.id)}">Histórico</button>
+          ${mapUrl ? `<a href="${mapUrl}" target="_blank" rel="noopener noreferrer"><span class="btn-sec btn-sm" style="display:inline-block;">Mapa</span></a>` : ""}
+          ${isCoord ? `<select data-transf-sel="${esc(p.id)}" style="width:auto;padding:5px 8px;font-size:.82rem;">${opts}</select>
+            <button type="button" class="btn-pri btn-sm" data-transf="${esc(p.id)}">Transferir</button>
+            <button type="button" class="btn-dan btn-sm" data-anon="${esc(p.id)}">Anonimizar</button>` : ""}
+        </div>`;
       el.appendChild(card);
-    });
+    }
 
-    el.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => abrirEdicao(Number(b.dataset.edit)));
-    el.querySelectorAll("[data-hist]").forEach(b => b.onclick = () => abrirHistorico(Number(b.dataset.hist)));
-
-    el.querySelectorAll("[data-transf]").forEach(b => {
-      b.onclick = async () => {
-        const idPessoa = Number(b.dataset.transf);
-        const novoId = el.querySelector(`[data-transf-sel="${idPessoa}"]`).value;
-        const motivo = prompt("Motivo da transferência (opcional):") || null;
-        const { error } = await sb.rpc("transferir_estudo", {
-          p_pessoa_id: idPessoa,
-          p_novo_responsavel_id: novoId,
-          p_motivo: motivo
-        });
-        if (error) return alert("Erro ao transferir: " + error.message);
-        alert("Responsabilidade transferida.");
-        await carregarDados();
-      };
-    });
-
-    el.querySelectorAll("[data-anon]").forEach(b => {
-      b.onclick = async () => {
-        const idPessoa = Number(b.dataset.anon);
-        if (!confirm("Anonimizar permanentemente este registro conforme LGPD?")) return;
-        const { error } = await sb.rpc("anonimizar_pessoa_lgpd", { p_pessoa_id: idPessoa });
-        if (error) return alert("Erro ao anonimizar: " + error.message);
-        await carregarDados();
-      };
-    });
+    el.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => abrirEdicao(b.dataset.edit)));
+    el.querySelectorAll("[data-hist]").forEach(b => b.addEventListener("click", () => abrirHistorico(b.dataset.hist)));
+    el.querySelectorAll("[data-transf]").forEach(b => b.addEventListener("click", async () => {
+      const idPessoa = b.dataset.transf; // UUID: manter como string
+      const select = el.querySelector(`[data-transf-sel="${CSS.escape(idPessoa)}"]`);
+      if (!uuidValido(idPessoa) || !select || !uuidValido(select.value)) return alert("Identificador UUID inválido.");
+      const motivo = prompt("Motivo da transferência (opcional):");
+      const { error } = await sb.rpc("transferir_estudo", {
+        p_pessoa_id: idPessoa, p_novo_responsavel_id: select.value, p_motivo: motivo?.trim() || null
+      });
+      if (error) return alert("Erro ao transferir: " + error.message);
+      alert("Transferência concluída.");
+      await atualizarTela();
+    }));
+    el.querySelectorAll("[data-anon]").forEach(b => b.addEventListener("click", async () => {
+      const idPessoa = b.dataset.anon; // UUID: manter como string
+      if (!uuidValido(idPessoa)) return alert("Identificador UUID inválido.");
+      if (!confirm("Anonimizar permanentemente este registro? Esta ação não pode ser desfeita.")) return;
+      const { error } = await sb.rpc("anonimizar_pessoa_lgpd", { p_pessoa_id: idPessoa });
+      if (error) return alert("Erro ao anonimizar: " + error.message);
+      alert("Registro anonimizado.");
+      await atualizarTela();
+    }));
   }
 
-  $("busca").oninput = renderLista;
-  $("filtroStatus").onchange = renderLista;
+  async function atualizarTela() {
+    try { await carregarDados(); }
+    catch (e) { alert(e.message); }
+  }
+  $("busca").addEventListener("input", renderLista);
+  $("filtroStatus").addEventListener("change", renderLista);
 
-  $("btnNovo").onclick = () => {
+  function limparFormulario() {
     $("editId").value = "";
-    $("formTitulo").textContent = "Novo Estudo";
     ["nome","telefone","endereco","lat","lng","etapa","resumo"].forEach(id => $(id).value = "");
     $("status").value = "Aguardando contato";
     $("lgpd").checked = false;
+    msg($("formMsg"), "");
+  }
+  $("btnNovo").addEventListener("click", () => {
+    limparFormulario();
+    $("formTitulo").textContent = "Novo Estudo";
     $("formCard").classList.remove("hidden");
-  };
+    $("histCard").classList.add("hidden");
+  });
+  $("btnCancelar").addEventListener("click", () => $("formCard").classList.add("hidden"));
 
-  $("btnCancelar").onclick = () => $("formCard").classList.add("hidden");
-
-  $("btnGps").onclick = () => {
-    navigator.geolocation?.getCurrentPosition(
-      pos => {
-        $("lat").value = pos.coords.latitude.toFixed(6);
-        $("lng").value = pos.coords.longitude.toFixed(6);
-      },
-      () => alert("Não foi possível capturar o GPS.")
-    );
-  };
+  $("btnGps").addEventListener("click", () => {
+    if (!navigator.geolocation) return alert("Este navegador não oferece geolocalização.");
+    navigator.geolocation.getCurrentPosition(pos => {
+      $("lat").value = pos.coords.latitude.toFixed(6);
+      $("lng").value = pos.coords.longitude.toFixed(6);
+    }, err => alert("Não foi possível capturar o GPS: " + err.message), {
+      enableHighAccuracy:true, timeout:15000, maximumAge:60000
+    });
+  });
 
   function abrirEdicao(id) {
     const p = pessoas.find(x => x.id === id);
     if (!p) return;
-    $("editId").value = p.id;
+    $("editId").value = p.id; // UUID como string
     $("formTitulo").textContent = "Editar Estudo";
     $("nome").value = p.nome_completo || "";
     $("telefone").value = p.telefone || "";
     $("endereco").value = p.endereco || "";
     $("lat").value = p.latitude ?? "";
     $("lng").value = p.longitude ?? "";
-    $("status").value = p.status_atual || "Aguardando contato";
+    $("status").value = STATUS.includes(p.status_atual) ? p.status_atual : "Aguardando contato";
     $("etapa").value = p.desenvolvimento_etapa || "";
     $("resumo").value = p.resumo_conversa_inicial || "";
     $("lgpd").checked = !!p.consentimento_lgpd;
+    msg($("formMsg"), "");
     $("formCard").classList.remove("hidden");
+    $("histCard").classList.add("hidden");
   }
 
-  $("btnSalvar").onclick = async () => {
+  $("btnSalvar").addEventListener("click", async () => {
+    if (!perfilAtual) return alert("Sua sessão expirou. Entre novamente.");
     const nome = $("nome").value.trim();
-    if (!nome) return alert("Informe o nome.");
-    if (!$("lgpd").checked) return alert("Registre o consentimento LGPD antes de salvar.");
+    if (!nome) return msg($("formMsg"), "Informe o nome completo.", "err");
+    if (!STATUS.includes($("status").value)) return msg($("formMsg"), "Status inválido.", "err");
+    if (!$("lgpd").checked) return msg($("formMsg"), "Confirme o consentimento antes de salvar.", "err");
+
+    const latTxt = $("lat").value.trim(), lngTxt = $("lng").value.trim();
+    const lat = latTxt === "" ? null : Number(latTxt), lng = lngTxt === "" ? null : Number(lngTxt);
+    if ((lat === null) !== (lng === null)) return msg($("formMsg"), "Informe latitude e longitude juntas.", "err");
+    if (lat !== null && (!Number.isFinite(lat) || lat < -90 || lat > 90)) return msg($("formMsg"), "Latitude inválida.", "err");
+    if (lng !== null && (!Number.isFinite(lng) || lng < -180 || lng > 180)) return msg($("formMsg"), "Longitude inválida.", "err");
+
+    const editId = $("editId").value;
+    if (editId && !uuidValido(editId)) return msg($("formMsg"), "ID do registro inválido.", "err");
 
     const payload = {
       nome_completo: nome,
       telefone: $("telefone").value.trim() || null,
       endereco: $("endereco").value.trim() || null,
-      latitude: $("lat").value === "" ? null : Number($("lat").value),
-      longitude: $("lng").value === "" ? null : Number($("lng").value),
+      latitude: lat, longitude: lng,
       status_atual: $("status").value,
       desenvolvimento_etapa: $("etapa").value.trim() || null,
       resumo_conversa_inicial: $("resumo").value.trim() || null,
       consentimento_lgpd: true,
-      data_consentimento: new Date().toISOString().slice(0, 10),
       atualizado_em: new Date().toISOString()
     };
-
-    const editId = $("editId").value;
-    let res;
-    if (editId) {
-      res = await sb.from("pessoas").update(payload).eq("id", Number(editId));
-    } else {
-      payload.responsavel_id = perfilAtual.id;
-      res = await sb.from("pessoas").insert(payload);
-    }
-
-    if (res.error) return alert("Erro ao salvar: " + res.error.message);
-    $("formCard").classList.add("hidden");
-    await carregarDados();
-  };
+    $("btnSalvar").disabled = true;
+    try {
+      let result;
+      if (editId) {
+        // Não altera responsável nem data original do consentimento.
+        result = await sb.from("pessoas").update(payload).eq("id", editId).select("id").maybeSingle();
+      } else {
+        payload.responsavel_id = perfilAtual.id;
+        payload.data_consentimento = new Date().toISOString().slice(0,10);
+        result = await sb.from("pessoas").insert(payload).select("id").single();
+      }
+      if (result.error) throw result.error;
+      if (editId && !result.data) throw new Error("Nenhum registro foi atualizado. Verifique as permissões RLS e se o registro existe.");
+      $("formCard").classList.add("hidden");
+      limparFormulario();
+      await carregarDados();
+      alert(editId ? "Estudo atualizado." : "Estudo cadastrado.");
+    } catch (e) { msg($("formMsg"), "Erro ao salvar: " + e.message, "err"); }
+    finally { $("btnSalvar").disabled = false; }
+  });
 
   async function abrirHistorico(id) {
+    if (!uuidValido(id)) return alert("ID de pessoa inválido.");
     pessoaHistId = id;
     const p = pessoas.find(x => x.id === id);
     $("histTitulo").textContent = `Histórico — ${p?.nome_completo || ""}`;
     $("histCard").classList.remove("hidden");
-
-    const { data } = await sb
-      .from("acompanhamentos")
-      .select("*")
-      .eq("pessoa_id", id)
-      .order("data_visita", { ascending: false });
-
-    $("histLista").innerHTML = (data || []).map(v => `
-      <div style="border-left:3px solid var(--pri);padding-left:8px;margin:8px 0;">
-        <div style="font-size:.78rem;color:var(--mut);">${new Date(v.data_visita).toLocaleString("pt-BR")}</div>
-        <div>${v.relato_conversa}</div>
-        ${v.proximo_passo ? `<div style="font-size:.82rem;color:var(--pri);">Próx.: ${v.proximo_passo} (${v.data_proximo_contato || "-"})</div>` : ""}
-      </div>
-    `).join("") || `<div style="color:var(--mut);">Sem visitas registradas.</div>`;
+    $("formCard").classList.add("hidden");
+    $("histLista").textContent = "Carregando histórico...";
+    msg($("histMsg"), "");
+    const { data, error } = await sb.from("acompanhamentos").select("*")
+      .eq("pessoa_id", id).order("data_visita", { ascending:false });
+    if (error) {
+      $("histLista").textContent = "";
+      return msg($("histMsg"), "Erro ao carregar histórico: " + error.message, "err");
+    }
+    $("histLista").replaceChildren();
+    if (!data?.length) {
+      $("histLista").textContent = "Sem visitas registradas.";
+      return;
+    }
+    for (const v of data) {
+      const item = document.createElement("div");
+      item.style.cssText = "border-left:3px solid var(--pri);padding-left:8px;margin:8px 0;";
+      const dataEl = document.createElement("div");
+      dataEl.style.cssText = "font-size:.78rem;color:var(--mut);";
+      const dt = v.data_visita ? new Date(v.data_visita) : null;
+      dataEl.textContent = dt && !Number.isNaN(dt.getTime()) ? dt.toLocaleString("pt-BR") : "Data não informada";
+      const relatoEl = document.createElement("div");
+      relatoEl.textContent = v.relato_conversa || "";
+      item.append(dataEl, relatoEl);
+      if (v.proximo_passo) {
+        const prox = document.createElement("div");
+        prox.style.cssText = "font-size:.82rem;color:var(--pri);";
+        prox.textContent = `Próx.: ${v.proximo_passo} (${v.data_proximo_contato || "-"})`;
+        item.appendChild(prox);
+      }
+      $("histLista").appendChild(item);
+    }
   }
+  $("btnFecharHist").addEventListener("click", () => {
+    $("histCard").classList.add("hidden");
+    pessoaHistId = null;
+  });
 
-  $("btnFecharHist").onclick = () => $("histCard").classList.add("hidden");
-
-  $("btnAddVisita").onclick = async () => {
+  $("btnAddVisita").addEventListener("click", async () => {
     const relato = $("relato").value.trim();
-    if (!relato || !pessoaHistId) return alert("Informe o relato.");
-    const { error } = await sb.from("acompanhamentos").insert({
-      pessoa_id: pessoaHistId,
-      responsavel_id: perfilAtual.id,
-      relato_conversa: relato,
-      proximo_passo: $("proxPasso").value.trim() || null,
-      data_proximo_contato: $("proxData").value || null
-    });
-    if (error) return alert("Erro ao registrar visita: " + error.message);
-    $("relato").value = "";
-    $("proxPasso").value = "";
-    $("proxData").value = "";
-    await abrirHistorico(pessoaHistId);
-  };
+    if (!perfilAtual) return alert("Sua sessão expirou. Entre novamente.");
+    if (!relato || !pessoaHistId) return msg($("histMsg"), "Informe o relato da visita.", "err");
+    $("btnAddVisita").disabled = true;
+    try {
+      const { error } = await sb.from("acompanhamentos").insert({
+        pessoa_id: pessoaHistId,
+        responsavel_id: perfilAtual.id,
+        relato_conversa: relato,
+        proximo_passo: $("proxPasso").value.trim() || null,
+        data_proximo_contato: $("proxData").value || null
+      });
+      if (error) throw error;
+      $("relato").value = ""; $("proxPasso").value = ""; $("proxData").value = "";
+      await abrirHistorico(pessoaHistId);
+      msg($("histMsg"), "Visita registrada.", "ok");
+    } catch (e) { msg($("histMsg"), "Erro ao registrar visita: " + e.message, "err"); }
+    finally { $("btnAddVisita").disabled = false; }
+  });
 </script>
 </body>
 </html>
