@@ -30,7 +30,7 @@
     .badge { padding:3px 8px; border-radius:999px; font-size:.75rem; font-weight:700; background:var(--pri-lt); color:var(--pri); }
     .msg { font-size:.88rem; margin:8px 0 0; white-space:pre-wrap; }
     .err { color:#b91c1c; } .ok { color:#166534; }
-    @media (max-width:520px) { .kpi { padding:8px 4px; } .kpi strong { font-size:1.1rem; } }
+    @media (max-width:520px) { .grid3 { grid-template-columns:1fr 1fr 1fr; } .kpi { padding:8px 4px; } .kpi strong { font-size:1.1rem; } }
   </style>
 </head>
 <body>
@@ -43,7 +43,7 @@
   <section id="viewLogin" class="card" style="max-width:420px;margin:24px auto;">
     <h2 style="margin-top:0;">Entrar</h2>
     <label for="loginUsuario">Usuário cadastrado</label>
-    <input id="loginUsuario" autocomplete="username" autocapitalize="none" placeholder="Ex.: coord.geral ou dirigente.01">
+    <input id="loginUsuario" autocomplete="username" placeholder="Ex.: coord.geral ou dirigente.01">
     <label for="loginSenha">Senha</label>
     <input id="loginSenha" type="password" autocomplete="current-password" placeholder="Sua senha">
     <button id="btnEntrar" class="btn-pri" style="width:100%;margin-top:14px;" type="button">Acessar</button>
@@ -55,7 +55,6 @@
       <div><strong id="lblNome"></strong><div id="lblPerfil" style="font-size:.82rem;color:var(--mut);"></div></div>
       <button id="btnNovo" class="btn-pri btn-sm" type="button">+ Novo Estudo</button>
     </section>
-    <p id="appMsg" class="msg err" role="alert"></p>
 
     <section class="grid3">
       <div class="kpi"><strong id="kTotal">0</strong><span>Total</span></div>
@@ -126,7 +125,7 @@
   import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
   const SUPABASE_URL = "https://auyjmkgeyoupewepghja.supabase.co";
-  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF1eWpta2dleW91cGV3ZXBnaGphIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTAyNDAsImV4cCI6MjExMzM2NjI0MH0.PDVLYEzQPFHfAIn_JqBuxYmplPj8x7Qp9FmdRAN7hj4";
+  const SUPABASE_ANON_KEY = "sb_publishable_BScfShfbVJMAnaJqn3EkoQ_c-hZVrN3";
   const DOMINIO_LOGIN = "campanha.local";
   const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
@@ -136,9 +135,11 @@
   let responsaveis = [];
   let pessoas = [];
   let pessoaHistId = null;
-  let filaSessao = Promise.resolve();
+  let processandoSessao = false;
+  let ultimaSessaoId = null;
   const $ = id => document.getElementById(id);
   const STATUS = ["Aguardando contato", "Revisita", "Estudo ativo", "Encerrado"];
+  const PERFIS_VALIDOS = ["coordenador", "responsavel", "dirigente"];
 
   function esc(v) {
     return String(v ?? "").replace(/[&<>"']/g, c => ({
@@ -152,8 +153,7 @@
   function paraEmailSintetico(usuario) {
     const u = usuario.trim().toLowerCase();
     if (u.includes("@")) return u;
-    const limpo = u.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9._-]/g, "");
-    return `${limpo}@${DOMINIO_LOGIN}`;
+    return `${u.replace(/[^a-z0-9._-]/g, "")}@${DOMINIO_LOGIN}`;
   }
   function uuidValido(v) {
     return typeof v === "string" &&
@@ -163,15 +163,7 @@
     $("btnEntrar").disabled = bloqueado;
     $("btnEntrar").textContent = bloqueado ? "Acessando..." : "Acessar";
   }
-  function traduzirErro(error) {
-    const t = error?.message || "";
-    if (/invalid login credentials/i.test(t)) return "Usuário ou senha incorretos.";
-    if (/email not confirmed/i.test(t)) return "Usuário ainda não confirmado no Supabase.";
-    if (/logins are disabled/i.test(t)) return "O provedor Email está desativado no Supabase.";
-    return "Não foi possível entrar: " + t;
-  }
   async function fazerLogin() {
-    if ($("btnEntrar").disabled) return;
     msg($("loginErro"), "");
     const usuario = $("loginUsuario").value.trim();
     const password = $("loginSenha").value;
@@ -179,21 +171,18 @@
     bloquearLogin(true);
     try {
       const { error } = await sb.auth.signInWithPassword({ email: paraEmailSintetico(usuario), password });
-      if (error) {
-        console.error("Login:", error);
-        msg($("loginErro"), traduzirErro(error), "err");
-      }
+      if (error) msg($("loginErro"), "Não foi possível entrar. Confira usuário e senha.", "err");
     } catch (e) {
       msg($("loginErro"), "Falha de conexão ao autenticar: " + e.message, "err");
     } finally { bloquearLogin(false); }
   }
   $("btnEntrar").addEventListener("click", fazerLogin);
-  [$("loginUsuario"), $("loginSenha")].forEach(c =>
-    c.addEventListener("keydown", e => { if (e.key === "Enter") fazerLogin(); }));
+  $("loginSenha").addEventListener("keydown", e => { if (e.key === "Enter") fazerLogin(); });
 
   async function sair() {
+    ultimaSessaoId = null;
     const { error } = await sb.auth.signOut();
-    if (error) alert("Erro ao sair: " + error.message);
+    if (error) msg($("loginErro"), "Erro ao sair: " + error.message, "err");
   }
   $("btnSair").addEventListener("click", sair);
 
@@ -205,21 +194,16 @@
     $("formCard").classList.add("hidden");
     $("histCard").classList.add("hidden");
     $("lista").replaceChildren();
-    $("histLista").replaceChildren();
-    ["loginSenha","relato","proxPasso","proxData","busca"].forEach(id => $(id).value = "");
-    limparFormulario();
-    msg($("appMsg"), "");
+    $("loginSenha").value = "";
   }
 
-  async function recusar(texto) {
-    await sb.auth.signOut();
-    msg($("loginErro"), texto, "err");
-  }
-
-  async function processarSessao(session) {
+  async function processarSessao(session, evento = "") {
     const user = session?.user;
-    if (!user) { mostrarDeslogado(); return; }
-    if (perfilAtual?.id === user.id) return;
+    if (!user) { ultimaSessaoId = null; mostrarDeslogado(); return; }
+    const forcarSync = evento === "TOKEN_REFRESHED" || evento === "USER_UPDATED";
+    if (processandoSessao || (!forcarSync && ultimaSessaoId === user.id)) return;
+    processandoSessao = true;
+    ultimaSessaoId = user.id;
     try {
       const { data, error } = await sb.from("responsaveis")
         .select("id, usuario_login, nome_responsavel, perfil, ativo")
@@ -227,25 +211,38 @@
 
       if (error) throw error;
       if (!data || data.ativo !== true) {
-        return await recusar("Conta sem perfil ativo. Solicite ao coordenador a liberação do cadastro.");
+        ultimaSessaoId = null;
+        await sb.auth.signOut();
+        msg($("loginErro"), "Conta sem perfil ativo. Solicite ao coordenador a liberação do cadastro.", "err");
+        return;
       }
-      if (!["coordenador", "responsavel"].includes(data.perfil)) {
-        return await recusar("Perfil de usuário inválido. Verifique o cadastro no banco.");
+      if (!PERFIS_VALIDOS.includes(data.perfil)) {
+        ultimaSessaoId = null;
+        await sb.auth.signOut();
+        msg($("loginErro"), "Perfil de usuário inválido. Verifique o cadastro no banco.", "err");
+        return;
       }
       perfilAtual = data;
       $("lblNome").textContent = `${data.nome_responsavel} (${data.usuario_login})`;
       $("lblPerfil").textContent = `Privilégio: ${data.perfil}`;
-      msg($("loginErro"), "");
       $("viewLogin").classList.add("hidden");
       $("viewApp").classList.remove("hidden");
       $("btnSair").classList.remove("hidden");
+      await carregarDados();
     } catch (e) {
-      console.error("Perfil:", e);
-      return await recusar("Erro ao carregar perfil: " + e.message);
-    }
-    // Falha nos dados não derruba o login: o erro aparece na tela.
-    await atualizarTela();
+      ultimaSessaoId = null;
+      msg($("loginErro"), "Erro ao carregar perfil: " + e.message, "err");
+      await sb.auth.signOut();
+    } finally { processandoSessao = false; }
   }
+
+  sb.auth.onAuthStateChange((event, session) => {
+    setTimeout(() => { void processarSessao(session, event); }, 0);
+  });
+
+  const { data: sessaoInicial, error: erroSessao } = await sb.auth.getSession();
+  if (erroSessao) msg($("loginErro"), "Erro ao verificar sessão: " + erroSessao.message, "err");
+  else await processarSessao(sessaoInicial.session, "INITIAL_SESSION");
 
   async function carregarDados() {
     if (!perfilAtual) return;
@@ -295,8 +292,8 @@
     }
 
     for (const p of itens) {
-      const mapOk = p.latitude !== null && p.longitude !== null &&
-        Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude));
+      const mapOk = Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)) &&
+        p.latitude !== null && p.longitude !== null;
       const mapUrl = mapOk ? `https://www.google.com/maps?q=${encodeURIComponent(p.latitude)},${encodeURIComponent(p.longitude)}` : "";
       const card = document.createElement("article");
       card.className = "card";
@@ -304,7 +301,6 @@
         `<option value="${esc(r.id)}" ${r.id === p.responsavel_id ? "selected" : ""}>${esc(r.nome_responsavel)}</option>`
       ).join("") : "";
 
-      // Todo conteúdo vindo do banco é escapado antes de compor HTML.
       card.innerHTML = `
         <div class="row" style="justify-content:space-between;">
           <div>
@@ -318,7 +314,7 @@
         <div class="row" style="margin-top:10px;">
           <button type="button" class="btn-sec btn-sm" data-edit="${esc(p.id)}">Editar</button>
           <button type="button" class="btn-sec btn-sm" data-hist="${esc(p.id)}">Histórico</button>
-          ${mapUrl ? `<a class="btn-sec btn-sm" style="border-radius:8px;text-decoration:none;font-weight:600;" href="${mapUrl}" target="_blank" rel="noopener noreferrer">Mapa</a>` : ""}
+          ${mapUrl ? `<a href="${mapUrl}" target="_blank" rel="noopener noreferrer"><span class="btn-sec btn-sm" style="display:inline-block;">Mapa</span></a>` : ""}
           ${isCoord ? `<select data-transf-sel="${esc(p.id)}" style="width:auto;padding:5px 8px;font-size:.82rem;">${opts}</select>
             <button type="button" class="btn-pri btn-sm" data-transf="${esc(p.id)}">Transferir</button>
             <button type="button" class="btn-dan btn-sm" data-anon="${esc(p.id)}">Anonimizar</button>` : ""}
@@ -333,9 +329,8 @@
       const select = el.querySelector(`[data-transf-sel="${CSS.escape(idPessoa)}"]`);
       if (!uuidValido(idPessoa) || !select || !uuidValido(select.value)) return alert("Identificador UUID inválido.");
       const motivo = prompt("Motivo da transferência (opcional):");
-      if (motivo === null) return; // Cancelar não transfere
       const { error } = await sb.rpc("transferir_estudo", {
-        p_pessoa_id: idPessoa, p_novo_responsavel_id: select.value, p_motivo: motivo.trim() || null
+        p_pessoa_id: idPessoa, p_novo_responsavel_id: select.value, p_motivo: motivo?.trim() || null
       });
       if (error) return alert("Erro ao transferir: " + error.message);
       alert("Transferência concluída.");
@@ -353,9 +348,8 @@
   }
 
   async function atualizarTela() {
-    msg($("appMsg"), "");
     try { await carregarDados(); }
-    catch (e) { console.error(e); msg($("appMsg"), e.message, "err"); }
+    catch (e) { alert(e.message); }
   }
   $("busca").addEventListener("input", renderLista);
   $("filtroStatus").addEventListener("change", renderLista);
@@ -435,18 +429,17 @@
     try {
       let result;
       if (editId) {
-        // Não altera responsável nem data original do consentimento.
         result = await sb.from("pessoas").update(payload).eq("id", editId).select("id").maybeSingle();
       } else {
         payload.responsavel_id = perfilAtual.id;
-        payload.data_consentimento = new Date().toLocaleDateString("en-CA"); // data local AAAA-MM-DD
+        payload.data_consentimento = new Date().toISOString().slice(0,10);
         result = await sb.from("pessoas").insert(payload).select("id").single();
       }
       if (result.error) throw result.error;
       if (editId && !result.data) throw new Error("Nenhum registro foi atualizado. Verifique as permissões RLS e se o registro existe.");
       $("formCard").classList.add("hidden");
       limparFormulario();
-      await atualizarTela();
+      await carregarDados();
       alert(editId ? "Estudo atualizado." : "Estudo cadastrado.");
     } catch (e) { msg($("formMsg"), "Erro ao salvar: " + e.message, "err"); }
     finally { $("btnSalvar").disabled = false; }
@@ -454,8 +447,6 @@
 
   async function abrirHistorico(id) {
     if (!uuidValido(id)) return alert("ID de pessoa inválido.");
-    // Evita gravar o rascunho de uma pessoa no histórico de outra.
-    if (pessoaHistId !== id) ["relato","proxPasso","proxData"].forEach(c => $(c).value = "");
     pessoaHistId = id;
     const p = pessoas.find(x => x.id === id);
     $("histTitulo").textContent = `Histórico — ${p?.nome_completo || ""}`;
@@ -465,7 +456,6 @@
     msg($("histMsg"), "");
     const { data, error } = await sb.from("acompanhamentos").select("*")
       .eq("pessoa_id", id).order("data_visita", { ascending:false });
-    if (pessoaHistId !== id) return; // resposta atrasada de outra pessoa
     if (error) {
       $("histLista").textContent = "";
       return msg($("histMsg"), "Erro ao carregar histórico: " + error.message, "err");
@@ -488,8 +478,7 @@
       if (v.proximo_passo) {
         const prox = document.createElement("div");
         prox.style.cssText = "font-size:.82rem;color:var(--pri);";
-        const quando = v.data_proximo_contato ? v.data_proximo_contato.split("-").reverse().join("/") : "-";
-        prox.textContent = `Próx.: ${v.proximo_passo} (${quando})`;
+        prox.textContent = `Próx.: ${v.proximo_passo} (${v.data_proximo_contato || "-"})`;
         item.appendChild(prox);
       }
       $("histLista").appendChild(item);
@@ -519,14 +508,6 @@
       msg($("histMsg"), "Visita registrada.", "ok");
     } catch (e) { msg($("histMsg"), "Erro ao registrar visita: " + e.message, "err"); }
     finally { $("btnAddVisita").disabled = false; }
-  });
-
-  // Registrado por último, com todos os botões já ligados. Também recupera a sessão salva.
-  // setTimeout evita deadlock no callback; a fila processa um evento de cada vez.
-  sb.auth.onAuthStateChange((_event, session) => {
-    setTimeout(() => {
-      filaSessao = filaSessao.then(() => processarSessao(session)).catch(e => console.error(e));
-    }, 0);
   });
 </script>
 </body>
