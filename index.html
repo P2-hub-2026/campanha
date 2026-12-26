@@ -30,7 +30,7 @@
     .badge { padding:3px 8px; border-radius:999px; font-size:.75rem; font-weight:700; background:var(--pri-lt); color:var(--pri); }
     .msg { font-size:.88rem; margin:8px 0 0; white-space:pre-wrap; }
     .err { color:#b91c1c; } .ok { color:#166534; }
-    @media (max-width:520px) { .grid3 { grid-template-columns:1fr 1fr 1fr; } .kpi { padding:8px 4px; } .kpi strong { font-size:1.1rem; } }
+    @media (max-width:520px) { .kpi { padding:8px 4px; } .kpi strong { font-size:1.1rem; } }
   </style>
 </head>
 <body>
@@ -43,7 +43,7 @@
   <section id="viewLogin" class="card" style="max-width:420px;margin:24px auto;">
     <h2 style="margin-top:0;">Entrar</h2>
     <label for="loginUsuario">Usuário cadastrado</label>
-    <input id="loginUsuario" autocomplete="username" placeholder="Ex.: coord.geral ou dirigente.01">
+    <input id="loginUsuario" autocomplete="username" autocapitalize="none" placeholder="Ex.: coord.geral ou dirigente.01">
     <label for="loginSenha">Senha</label>
     <input id="loginSenha" type="password" autocomplete="current-password" placeholder="Sua senha">
     <button id="btnEntrar" class="btn-pri" style="width:100%;margin-top:14px;" type="button">Acessar</button>
@@ -55,6 +55,7 @@
       <div><strong id="lblNome"></strong><div id="lblPerfil" style="font-size:.82rem;color:var(--mut);"></div></div>
       <button id="btnNovo" class="btn-pri btn-sm" type="button">+ Novo Estudo</button>
     </section>
+    <p id="appMsg" class="msg err" role="alert"></p>
 
     <section class="grid3">
       <div class="kpi"><strong id="kTotal">0</strong><span>Total</span></div>
@@ -135,8 +136,7 @@
   let responsaveis = [];
   let pessoas = [];
   let pessoaHistId = null;
-  let processandoSessao = false;
-  let ultimaSessaoId = null;
+  let filaSessao = Promise.resolve();
   const $ = id => document.getElementById(id);
   const STATUS = ["Aguardando contato", "Revisita", "Estudo ativo", "Encerrado"];
 
@@ -152,7 +152,8 @@
   function paraEmailSintetico(usuario) {
     const u = usuario.trim().toLowerCase();
     if (u.includes("@")) return u;
-    return `${u.replace(/[^a-z0-9._-]/g, "")}@${DOMINIO_LOGIN}`;
+    const limpo = u.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9._-]/g, "");
+    return `${limpo}@${DOMINIO_LOGIN}`;
   }
   function uuidValido(v) {
     return typeof v === "string" &&
@@ -162,7 +163,15 @@
     $("btnEntrar").disabled = bloqueado;
     $("btnEntrar").textContent = bloqueado ? "Acessando..." : "Acessar";
   }
+  function traduzirErro(error) {
+    const t = error?.message || "";
+    if (/invalid login credentials/i.test(t)) return "Usuário ou senha incorretos.";
+    if (/email not confirmed/i.test(t)) return "Usuário ainda não confirmado no Supabase.";
+    if (/logins are disabled/i.test(t)) return "O provedor Email está desativado no Supabase.";
+    return "Não foi possível entrar: " + t;
+  }
   async function fazerLogin() {
+    if ($("btnEntrar").disabled) return;
     msg($("loginErro"), "");
     const usuario = $("loginUsuario").value.trim();
     const password = $("loginSenha").value;
@@ -170,13 +179,17 @@
     bloquearLogin(true);
     try {
       const { error } = await sb.auth.signInWithPassword({ email: paraEmailSintetico(usuario), password });
-      if (error) msg($("loginErro"), "Não foi possível entrar. Confira usuário e senha.", "err");
+      if (error) {
+        console.error("Login:", error);
+        msg($("loginErro"), traduzirErro(error), "err");
+      }
     } catch (e) {
       msg($("loginErro"), "Falha de conexão ao autenticar: " + e.message, "err");
     } finally { bloquearLogin(false); }
   }
   $("btnEntrar").addEventListener("click", fazerLogin);
-  $("loginSenha").addEventListener("keydown", e => { if (e.key === "Enter") fazerLogin(); });
+  [$("loginUsuario"), $("loginSenha")].forEach(c =>
+    c.addEventListener("keydown", e => { if (e.key === "Enter") fazerLogin(); }));
 
   async function sair() {
     const { error } = await sb.auth.signOut();
@@ -192,17 +205,21 @@
     $("formCard").classList.add("hidden");
     $("histCard").classList.add("hidden");
     $("lista").replaceChildren();
-    $("loginSenha").value = "";
+    $("histLista").replaceChildren();
+    ["loginSenha","relato","proxPasso","proxData","busca"].forEach(id => $(id).value = "");
+    limparFormulario();
+    msg($("appMsg"), "");
   }
 
-  // Não executar consultas Supabase diretamente dentro do callback de auth:
-  // agendar o processamento evita deadlocks/reentrância no cliente Supabase.
+  async function recusar(texto) {
+    await sb.auth.signOut();
+    msg($("loginErro"), texto, "err");
+  }
+
   async function processarSessao(session) {
     const user = session?.user;
-    if (!user) { ultimaSessaoId = null; mostrarDeslogado(); return; }
-    if (processandoSessao || ultimaSessaoId === user.id) return;
-    processandoSessao = true;
-    ultimaSessaoId = user.id;
+    if (!user) { mostrarDeslogado(); return; }
+    if (perfilAtual?.id === user.id) return;
     try {
       const { data, error } = await sb.from("responsaveis")
         .select("id, usuario_login, nome_responsavel, perfil, ativo")
@@ -210,39 +227,25 @@
 
       if (error) throw error;
       if (!data || data.ativo !== true) {
-        ultimaSessaoId = null;
-        await sb.auth.signOut();
-        msg($("loginErro"), "Conta sem perfil ativo. Solicite ao coordenador a liberação do cadastro.", "err");
-        return;
+        return await recusar("Conta sem perfil ativo. Solicite ao coordenador a liberação do cadastro.");
       }
       if (!["coordenador", "responsavel"].includes(data.perfil)) {
-        ultimaSessaoId = null;
-        await sb.auth.signOut();
-        msg($("loginErro"), "Perfil de usuário inválido. Verifique o cadastro no banco.", "err");
-        return;
+        return await recusar("Perfil de usuário inválido. Verifique o cadastro no banco.");
       }
       perfilAtual = data;
       $("lblNome").textContent = `${data.nome_responsavel} (${data.usuario_login})`;
       $("lblPerfil").textContent = `Privilégio: ${data.perfil}`;
+      msg($("loginErro"), "");
       $("viewLogin").classList.add("hidden");
       $("viewApp").classList.remove("hidden");
       $("btnSair").classList.remove("hidden");
-      await carregarDados();
     } catch (e) {
-      ultimaSessaoId = null;
-      msg($("loginErro"), "Erro ao carregar perfil: " + e.message, "err");
-      await sb.auth.signOut();
-    } finally { processandoSessao = false; }
+      console.error("Perfil:", e);
+      return await recusar("Erro ao carregar perfil: " + e.message);
+    }
+    // Falha nos dados não derruba o login: o erro aparece na tela.
+    await atualizarTela();
   }
-
-  sb.auth.onAuthStateChange((_event, session) => {
-    setTimeout(() => { void processarSessao(session); }, 0);
-  });
-
-  // Recupera uma sessão já existente ao abrir ou atualizar a página.
-  const { data: sessaoInicial, error: erroSessao } = await sb.auth.getSession();
-  if (erroSessao) msg($("loginErro"), "Erro ao verificar sessão: " + erroSessao.message, "err");
-  else await processarSessao(sessaoInicial.session);
 
   async function carregarDados() {
     if (!perfilAtual) return;
@@ -292,8 +295,8 @@
     }
 
     for (const p of itens) {
-      const mapOk = Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)) &&
-        p.latitude !== null && p.longitude !== null;
+      const mapOk = p.latitude !== null && p.longitude !== null &&
+        Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude));
       const mapUrl = mapOk ? `https://www.google.com/maps?q=${encodeURIComponent(p.latitude)},${encodeURIComponent(p.longitude)}` : "";
       const card = document.createElement("article");
       card.className = "card";
@@ -315,7 +318,7 @@
         <div class="row" style="margin-top:10px;">
           <button type="button" class="btn-sec btn-sm" data-edit="${esc(p.id)}">Editar</button>
           <button type="button" class="btn-sec btn-sm" data-hist="${esc(p.id)}">Histórico</button>
-          ${mapUrl ? `<a href="${mapUrl}" target="_blank" rel="noopener noreferrer"><span class="btn-sec btn-sm" style="display:inline-block;">Mapa</span></a>` : ""}
+          ${mapUrl ? `<a class="btn-sec btn-sm" style="border-radius:8px;text-decoration:none;font-weight:600;" href="${mapUrl}" target="_blank" rel="noopener noreferrer">Mapa</a>` : ""}
           ${isCoord ? `<select data-transf-sel="${esc(p.id)}" style="width:auto;padding:5px 8px;font-size:.82rem;">${opts}</select>
             <button type="button" class="btn-pri btn-sm" data-transf="${esc(p.id)}">Transferir</button>
             <button type="button" class="btn-dan btn-sm" data-anon="${esc(p.id)}">Anonimizar</button>` : ""}
@@ -326,19 +329,20 @@
     el.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => abrirEdicao(b.dataset.edit)));
     el.querySelectorAll("[data-hist]").forEach(b => b.addEventListener("click", () => abrirHistorico(b.dataset.hist)));
     el.querySelectorAll("[data-transf]").forEach(b => b.addEventListener("click", async () => {
-      const idPessoa = b.dataset.transf; // UUID: manter como string
+      const idPessoa = b.dataset.transf;
       const select = el.querySelector(`[data-transf-sel="${CSS.escape(idPessoa)}"]`);
       if (!uuidValido(idPessoa) || !select || !uuidValido(select.value)) return alert("Identificador UUID inválido.");
       const motivo = prompt("Motivo da transferência (opcional):");
+      if (motivo === null) return; // Cancelar não transfere
       const { error } = await sb.rpc("transferir_estudo", {
-        p_pessoa_id: idPessoa, p_novo_responsavel_id: select.value, p_motivo: motivo?.trim() || null
+        p_pessoa_id: idPessoa, p_novo_responsavel_id: select.value, p_motivo: motivo.trim() || null
       });
       if (error) return alert("Erro ao transferir: " + error.message);
       alert("Transferência concluída.");
       await atualizarTela();
     }));
     el.querySelectorAll("[data-anon]").forEach(b => b.addEventListener("click", async () => {
-      const idPessoa = b.dataset.anon; // UUID: manter como string
+      const idPessoa = b.dataset.anon;
       if (!uuidValido(idPessoa)) return alert("Identificador UUID inválido.");
       if (!confirm("Anonimizar permanentemente este registro? Esta ação não pode ser desfeita.")) return;
       const { error } = await sb.rpc("anonimizar_pessoa_lgpd", { p_pessoa_id: idPessoa });
@@ -349,8 +353,9 @@
   }
 
   async function atualizarTela() {
+    msg($("appMsg"), "");
     try { await carregarDados(); }
-    catch (e) { alert(e.message); }
+    catch (e) { console.error(e); msg($("appMsg"), e.message, "err"); }
   }
   $("busca").addEventListener("input", renderLista);
   $("filtroStatus").addEventListener("change", renderLista);
@@ -383,7 +388,7 @@
   function abrirEdicao(id) {
     const p = pessoas.find(x => x.id === id);
     if (!p) return;
-    $("editId").value = p.id; // UUID como string
+    $("editId").value = p.id;
     $("formTitulo").textContent = "Editar Estudo";
     $("nome").value = p.nome_completo || "";
     $("telefone").value = p.telefone || "";
@@ -434,14 +439,14 @@
         result = await sb.from("pessoas").update(payload).eq("id", editId).select("id").maybeSingle();
       } else {
         payload.responsavel_id = perfilAtual.id;
-        payload.data_consentimento = new Date().toISOString().slice(0,10);
+        payload.data_consentimento = new Date().toLocaleDateString("en-CA"); // data local AAAA-MM-DD
         result = await sb.from("pessoas").insert(payload).select("id").single();
       }
       if (result.error) throw result.error;
       if (editId && !result.data) throw new Error("Nenhum registro foi atualizado. Verifique as permissões RLS e se o registro existe.");
       $("formCard").classList.add("hidden");
       limparFormulario();
-      await carregarDados();
+      await atualizarTela();
       alert(editId ? "Estudo atualizado." : "Estudo cadastrado.");
     } catch (e) { msg($("formMsg"), "Erro ao salvar: " + e.message, "err"); }
     finally { $("btnSalvar").disabled = false; }
@@ -449,6 +454,8 @@
 
   async function abrirHistorico(id) {
     if (!uuidValido(id)) return alert("ID de pessoa inválido.");
+    // Evita gravar o rascunho de uma pessoa no histórico de outra.
+    if (pessoaHistId !== id) ["relato","proxPasso","proxData"].forEach(c => $(c).value = "");
     pessoaHistId = id;
     const p = pessoas.find(x => x.id === id);
     $("histTitulo").textContent = `Histórico — ${p?.nome_completo || ""}`;
@@ -458,6 +465,7 @@
     msg($("histMsg"), "");
     const { data, error } = await sb.from("acompanhamentos").select("*")
       .eq("pessoa_id", id).order("data_visita", { ascending:false });
+    if (pessoaHistId !== id) return; // resposta atrasada de outra pessoa
     if (error) {
       $("histLista").textContent = "";
       return msg($("histMsg"), "Erro ao carregar histórico: " + error.message, "err");
@@ -480,7 +488,8 @@
       if (v.proximo_passo) {
         const prox = document.createElement("div");
         prox.style.cssText = "font-size:.82rem;color:var(--pri);";
-        prox.textContent = `Próx.: ${v.proximo_passo} (${v.data_proximo_contato || "-"})`;
+        const quando = v.data_proximo_contato ? v.data_proximo_contato.split("-").reverse().join("/") : "-";
+        prox.textContent = `Próx.: ${v.proximo_passo} (${quando})`;
         item.appendChild(prox);
       }
       $("histLista").appendChild(item);
@@ -510,6 +519,14 @@
       msg($("histMsg"), "Visita registrada.", "ok");
     } catch (e) { msg($("histMsg"), "Erro ao registrar visita: " + e.message, "err"); }
     finally { $("btnAddVisita").disabled = false; }
+  });
+
+  // Registrado por último, com todos os botões já ligados. Também recupera a sessão salva.
+  // setTimeout evita deadlock no callback; a fila processa um evento de cada vez.
+  sb.auth.onAuthStateChange((_event, session) => {
+    setTimeout(() => {
+      filaSessao = filaSessao.then(() => processarSessao(session)).catch(e => console.error(e));
+    }, 0);
   });
 </script>
 </body>
