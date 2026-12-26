@@ -155,9 +155,15 @@
     if (u.includes("@")) return u;
     return `${u.replace(/[^a-z0-9._-]/g, "")}@${DOMINIO_LOGIN}`;
   }
+  // responsaveis.id é UUID
   function uuidValido(v) {
     return typeof v === "string" &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  }
+  // pessoas.id é bigint (inteiro positivo)
+  function idPessoaValido(v) {
+    const s = String(v ?? "").trim();
+    return /^\d+$/.test(s);
   }
   function bloquearLogin(bloqueado) {
     $("btnEntrar").disabled = bloqueado;
@@ -322,25 +328,26 @@
       el.appendChild(card);
     }
 
-    el.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => abrirEdicao(b.dataset.edit)));
-    el.querySelectorAll("[data-hist]").forEach(b => b.addEventListener("click", () => abrirHistorico(b.dataset.hist)));
+    el.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => abrirEdicao(Number(b.dataset.edit))));
+    el.querySelectorAll("[data-hist]").forEach(b => b.addEventListener("click", () => abrirHistorico(Number(b.dataset.hist))));
     el.querySelectorAll("[data-transf]").forEach(b => b.addEventListener("click", async () => {
-      const idPessoa = b.dataset.transf;
-      const select = el.querySelector(`[data-transf-sel="${CSS.escape(idPessoa)}"]`);
-      if (!uuidValido(idPessoa) || !select || !uuidValido(select.value)) return alert("Identificador UUID inválido.");
+      const idPessoaStr = b.dataset.transf;
+      const select = el.querySelector(`[data-transf-sel="${CSS.escape(idPessoaStr)}"]`);
+      if (!idPessoaValido(idPessoaStr)) return alert("ID da pessoa inválido.");
+      if (!select || !uuidValido(select.value)) return alert("Selecione um responsável válido.");
       const motivo = prompt("Motivo da transferência (opcional):");
       const { error } = await sb.rpc("transferir_estudo", {
-        p_pessoa_id: idPessoa, p_novo_responsavel_id: select.value, p_motivo: motivo?.trim() || null
+        p_pessoa_id: Number(idPessoaStr), p_novo_responsavel_id: select.value, p_motivo: motivo?.trim() || null
       });
       if (error) return alert("Erro ao transferir: " + error.message);
       alert("Transferência concluída.");
       await atualizarTela();
     }));
     el.querySelectorAll("[data-anon]").forEach(b => b.addEventListener("click", async () => {
-      const idPessoa = b.dataset.anon;
-      if (!uuidValido(idPessoa)) return alert("Identificador UUID inválido.");
+      const idPessoaStr = b.dataset.anon;
+      if (!idPessoaValido(idPessoaStr)) return alert("ID da pessoa inválido.");
       if (!confirm("Anonimizar permanentemente este registro? Esta ação não pode ser desfeita.")) return;
-      const { error } = await sb.rpc("anonimizar_pessoa_lgpd", { p_pessoa_id: idPessoa });
+      const { error } = await sb.rpc("anonimizar_pessoa_lgpd", { p_pessoa_id: Number(idPessoaStr) });
       if (error) return alert("Erro ao anonimizar: " + error.message);
       alert("Registro anonimizado.");
       await atualizarTela();
@@ -380,7 +387,7 @@
   });
 
   function abrirEdicao(id) {
-    const p = pessoas.find(x => x.id === id);
+    const p = pessoas.find(x => Number(x.id) === Number(id));
     if (!p) return;
     $("editId").value = p.id;
     $("formTitulo").textContent = "Editar Estudo";
@@ -412,7 +419,7 @@
     if (lng !== null && (!Number.isFinite(lng) || lng < -180 || lng > 180)) return msg($("formMsg"), "Longitude inválida.", "err");
 
     const editId = $("editId").value;
-    if (editId && !uuidValido(editId)) return msg($("formMsg"), "ID do registro inválido.", "err");
+    if (editId && !idPessoaValido(editId)) return msg($("formMsg"), "ID do registro inválido.", "err");
 
     const payload = {
       nome_completo: nome,
@@ -429,7 +436,7 @@
     try {
       let result;
       if (editId) {
-        result = await sb.from("pessoas").update(payload).eq("id", editId).select("id").maybeSingle();
+        result = await sb.from("pessoas").update(payload).eq("id", Number(editId)).select("id").maybeSingle();
       } else {
         payload.responsavel_id = perfilAtual.id;
         payload.data_consentimento = new Date().toISOString().slice(0,10);
@@ -446,16 +453,17 @@
   });
 
   async function abrirHistorico(id) {
-    if (!uuidValido(id)) return alert("ID de pessoa inválido.");
-    pessoaHistId = id;
-    const p = pessoas.find(x => x.id === id);
+    if (!idPessoaValido(id)) return alert("ID de pessoa inválido.");
+    const idNum = Number(id);
+    pessoaHistId = idNum;
+    const p = pessoas.find(x => Number(x.id) === idNum);
     $("histTitulo").textContent = `Histórico — ${p?.nome_completo || ""}`;
     $("histCard").classList.remove("hidden");
     $("formCard").classList.add("hidden");
     $("histLista").textContent = "Carregando histórico...";
     msg($("histMsg"), "");
     const { data, error } = await sb.from("acompanhamentos").select("*")
-      .eq("pessoa_id", id).order("data_visita", { ascending:false });
+      .eq("pessoa_id", idNum).order("data_visita", { ascending:false });
     if (error) {
       $("histLista").textContent = "";
       return msg($("histMsg"), "Erro ao carregar histórico: " + error.message, "err");
