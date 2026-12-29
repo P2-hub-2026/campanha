@@ -221,7 +221,7 @@
         msg($("loginErro"), "Conta sem perfil ativo. Solicite ao coordenador a liberação do cadastro.", "err");
         return;
       }
-      if (!["coordenador", "responsavel"].includes(data.perfil)) {
+      if (!["coordenador", "responsavel", "dirigente"].includes(data.perfil)) {
         ultimaSessaoId = null;
         await sb.auth.signOut();
         msg($("loginErro"), "Perfil de usuário inválido. Verifique o cadastro no banco.", "err");
