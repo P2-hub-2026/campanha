@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>Gestão de Estudos — Supabase</title>
+  <title>Acompanhamento Estudos</title>
   <style>
     :root { --bg:#f1f5f9; --card:#fff; --pri:#1e3a8a; --pri-lt:#dbeafe; --txt:#0f172a; --mut:#64748b; --brd:#e2e8f0; --danger:#991b1b; }
     * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
@@ -35,7 +35,7 @@
 </head>
 <body>
 <header>
-  <h1>Gestão de Estudos — Supabase</h1>
+  <h1>Acompanhamento Estudos</h1>
   <button id="btnSair" class="btn-sec btn-sm hidden" type="button">Sair</button>
 </header>
 
@@ -228,7 +228,7 @@
         return;
       }
       perfilAtual = data;
-      $("lblNome").textContent = `${data.nome_responsavel} (${data.usuario_login})`;
+      $("lblNome").textContent = `${data.nome_responsavel}`;
       $("lblPerfil").textContent = `Privilégio: ${data.perfil}`;
       $("viewLogin").classList.add("hidden");
       $("viewApp").classList.remove("hidden");
